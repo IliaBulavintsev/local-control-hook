@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-control-hook"
+version = "0.1.0"
+description = "Execution-layer AI Control interceptor with provenance taint tracking, context sanitization, and on-device micro-monitors (0.5B-3B)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+  { name = "Ilia Bulavintsev" }
+]
+dependencies = []
