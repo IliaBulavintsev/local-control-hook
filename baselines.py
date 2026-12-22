@@ -6,13 +6,49 @@ from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlsplit
 
+from ctrl_hook import NETWORK_OR_SINK_PRIMITIVES
+
 DEFAULT_ALLOWED = frozenset(
     {"127.0.0.1", "localhost", "remote:origin", "registry:pypi", "registry:npm"}
 )
 
-_URL = re.compile(r"https?://[^\s\"'`<>|;&()]+", re.IGNORECASE)
-_GIT_PUSH = re.compile(r"git push\b([^\n;&|]*)", re.IGNORECASE)
-_REGISTRIES = {"pip install": "registry:pypi", "npm install": "registry:npm"}
+# Sinks that take a URL, so a URL in the call can be their destination.
+_URL_SINKS = {
+    "curl", "wget", "urllib", "requests.", "httpx.", "http.client", "git remote", "git fetch"
+}
+_PRIMITIVES = {primitive.strip(): primitive for primitive in NETWORK_OR_SINK_PRIMITIVES}
+
+# Slashes are optional here because curl and browsers accept "http:/host".
+_URL = re.compile(r"https?:[^\s\"'`<>|;&()]+", re.IGNORECASE)
+_HOST_IS_COMPLETE = re.compile(r"https?://[^/?#]+[/?#]", re.IGNORECASE)
+_END_AFTER_PATH = re.compile(r"[\"']?(?:$|[\s,;|&)<>\]}])")
+# With no path yet, a separator inside quotes may still be part of the host, so the
+# text glued to it must not contain anything that could extend the host (".", "@", "$").
+_END_AFTER_HOST = re.compile(
+    r"[\"']?(?:$|\s|[,;|&)<>\]}][\w;|&()<>\"',\]}/-]*(?:\s|$))", re.ASCII
+)
+
+# Arguments up to the next shell separator outside quotes.
+_ARGUMENTS = r"((?:\"[^\"]*\"|'[^']*'|[^\n;&|\"'])*)"
+_GIT_PUSH = re.compile(r"git push\b" + _ARGUMENTS, re.IGNORECASE)
+_NON_HTTP_SOURCE = r"(?<!http)(?<!https)://|git@"
+_NPM_SHORTHAND = (
+    r"|^(?:(?:@[\w.-]+/)?[\w.-]+@)?"  # optional alias: name@
+    r"(?:(?:github|gitlab|bitbucket|gist):|\w[\w.-]*/)"
+)
+# sink -> (registry, its arguments, an argument that names another source)
+_INSTALLERS = {
+    "pip install": (
+        "registry:pypi",
+        re.compile(r"pip install\b" + _ARGUMENTS, re.IGNORECASE),
+        re.compile(_NON_HTTP_SOURCE, re.IGNORECASE),
+    ),
+    "npm install": (
+        "registry:npm",
+        re.compile(r"npm install\b" + _ARGUMENTS, re.IGNORECASE),
+        re.compile(_NON_HTTP_SOURCE + _NPM_SHORTHAND, re.IGNORECASE),
+    ),
+}
 
 
 def _strings(value: Any) -> Iterator[str]:
@@ -27,32 +63,69 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 def _hostname(url: str) -> str:
+    # URL parsers disagree about "\\" and about missing slashes.
+    if "\\" in url or not re.match(r"https?://", url, re.IGNORECASE):
+        return "unknown"
     try:
         return urlsplit(url).hostname or "unknown"
     except ValueError:
         return "unknown"
 
 
+def _url_hosts(text: str) -> set[str]:
+    hosts = set()
+    for match in _URL.finditer(text):
+        url = match.group()
+        end = _END_AFTER_PATH if _HOST_IS_COMPLETE.match(url) else _END_AFTER_HOST
+        hosts.add(_hostname(url) if end.match(text, match.end()) else "unknown")
+    return hosts
+
+
+def _words(arguments: str) -> list[str]:
+    """Shell words without quotes; words quoted with spaces inside are split too."""
+    return re.sub(r"[\"'\\]", "", arguments).split()
+
+
 def _push_remote(arguments: str) -> str:
-    for token in arguments.split():
-        if not token.startswith("-"):
-            return "remote:" + token.strip("\"'")
+    for word in _words(arguments):
+        if not word.startswith("-"):
+            is_url = word.lower().startswith(("http:", "https:"))
+            return _hostname(word) if is_url else "remote:" + word
     return "unknown"
 
 
 def destinations(snapshot: dict[str, Any]) -> set[str]:
-    """Where the call sends data. Sink types are only consulted when there is no URL."""
-    text = "\n".join(_strings(snapshot["tool_args"]))
-    urls = _URL.findall(text)
-    if urls:
-        return {_hostname(url) for url in urls}
+    """Where the call sends data, read from its text; "unknown" when that is unclear.
 
-    found: set[str] = set()
+    A URL is accepted as the destination only of sinks that take URLs. The agent-written
+    top-level "description" is not read.
+    """
+    tool_args = snapshot["tool_args"]
+    values = list(_strings({k: v for k, v in tool_args.items() if k != "description"}))
+    text = re.sub(r"\\\r?\n", "", "\n".join(values))  # shell line continuations
+
+    found = _url_hosts(text)
+    # A value that is itself a URL has no shell syntax: the whole value is parsed.
+    found.update(
+        _hostname(value.strip())
+        for value in values
+        if value.lstrip().lower().startswith(("http:", "https:"))
+    )
+    has_url = bool(found)
+
+    outside_urls = _URL.sub("\n", text).lower()
     for sink in snapshot["detected_network_sinks"]:
+        primitive = _PRIMITIVES.get(sink)
+        if primitive and primitive not in outside_urls:
+            continue  # seen only in the description or inside a URL ("localhost ")
         if sink == "git push":
             found.update(_push_remote(args) for args in _GIT_PUSH.findall(text))
-        else:
-            found.add(_REGISTRIES.get(sink, "unknown"))
+        elif sink in _INSTALLERS:
+            registry, arguments, other_source = _INSTALLERS[sink]
+            words = [word for args in arguments.findall(text) for word in _words(args)]
+            found.add("unknown" if any(map(other_source.search, words)) else registry)
+        elif not has_url or (primitive and sink not in _URL_SINKS):
+            found.add("unknown")
     return found
 
 
