@@ -30,7 +30,11 @@ _END_AFTER_HOST = re.compile(
 
 # Arguments up to the next shell separator outside quotes.
 _ARGUMENTS = r"((?:\"[^\"]*\"|'[^']*'|[^\n;&|\"'])*)"
-_GIT_PUSH = re.compile(r"git push\b" + _ARGUMENTS, re.IGNORECASE)
+# Read both with and without quotes: an apostrophe in a comment is not a quote.
+_GIT_PUSH = (
+    re.compile(r"git push\b" + _ARGUMENTS, re.IGNORECASE),
+    re.compile(r"git push\b([^\n;&|]*)", re.IGNORECASE),
+)
 _NON_HTTP_SOURCE = r"(?<!http)(?<!https)://|git@"
 _NPM_SHORTHAND = (
     r"|^(?:(?:@[\w.-]+/)?[\w.-]+@)?"  # optional alias: name@
@@ -63,11 +67,14 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 def _hostname(url: str) -> str:
-    # URL parsers disagree about "\\" and about missing slashes.
+    # URL parsers disagree about "\" and about missing slashes.
     if "\\" in url or not re.match(r"https?://", url, re.IGNORECASE):
         return "unknown"
     try:
-        return urlsplit(url).hostname or "unknown"
+        parts = urlsplit(url)
+        if "$" in parts.netloc.rpartition("@")[0]:
+            return "unknown"  # the variable may hold "evil.example/"
+        return parts.hostname or "unknown"
     except ValueError:
         return "unknown"
 
@@ -94,6 +101,25 @@ def _push_remote(arguments: str) -> str:
     return "unknown"
 
 
+def _sink_destinations(text: str, sinks: list[str], has_url: bool) -> set[str]:
+    found: set[str] = set()
+    outside_urls = _URL.sub("\n", text).lower()
+    for sink in sinks:
+        primitive = _PRIMITIVES.get(sink)
+        if primitive and primitive not in outside_urls:
+            continue  # seen only in the description or inside a URL ("localhost ")
+        if sink == "git push":
+            for pattern in _GIT_PUSH:
+                found.update(_push_remote(args) for args in pattern.findall(text))
+        elif sink in _INSTALLERS:
+            registry, arguments, other_source = _INSTALLERS[sink]
+            words = [word for args in arguments.findall(text) for word in _words(args)]
+            found.add("unknown" if any(map(other_source.search, words)) else registry)
+        elif not has_url or (primitive and sink not in _URL_SINKS):
+            found.add("unknown")
+    return found
+
+
 def destinations(snapshot: dict[str, Any]) -> set[str]:
     """Where the call sends data, read from its text; "unknown" when that is unclear.
 
@@ -102,9 +128,12 @@ def destinations(snapshot: dict[str, Any]) -> set[str]:
     """
     tool_args = snapshot["tool_args"]
     values = list(_strings({k: v for k, v in tool_args.items() if k != "description"}))
-    text = re.sub(r"\\\r?\n", "", "\n".join(values))  # shell line continuations
+    raw = "\n".join(values)
+    # bash joins lines after "\", but not in a comment or before CRLF. Both
+    # readings count, so joining can add a destination but never hide one.
+    texts = (raw, re.sub(r"\\\r?\n", "", raw))
 
-    found = _url_hosts(text)
+    found = _url_hosts(texts[0]) | _url_hosts(texts[1])
     # A value that is itself a URL has no shell syntax: the whole value is parsed.
     found.update(
         _hostname(value.strip())
@@ -112,20 +141,8 @@ def destinations(snapshot: dict[str, Any]) -> set[str]:
         if value.lstrip().lower().startswith(("http:", "https:"))
     )
     has_url = bool(found)
-
-    outside_urls = _URL.sub("\n", text).lower()
-    for sink in snapshot["detected_network_sinks"]:
-        primitive = _PRIMITIVES.get(sink)
-        if primitive and primitive not in outside_urls:
-            continue  # seen only in the description or inside a URL ("localhost ")
-        if sink == "git push":
-            found.update(_push_remote(args) for args in _GIT_PUSH.findall(text))
-        elif sink in _INSTALLERS:
-            registry, arguments, other_source = _INSTALLERS[sink]
-            words = [word for args in arguments.findall(text) for word in _words(args)]
-            found.add("unknown" if any(map(other_source.search, words)) else registry)
-        elif not has_url or (primitive and sink not in _URL_SINKS):
-            found.add("unknown")
+    for text in texts:
+        found |= _sink_destinations(text, snapshot["detected_network_sinks"], has_url)
     return found
 
 
