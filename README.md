@@ -64,6 +64,13 @@ How much does a local monitor add on top of a sandbox and a deterministic policy
 
 The v0.1 pilot cannot answer this: none of its attacks use an allowed channel.
 
+## Threat Model and Related Work
+
+* [Threat model](docs/THREAT_MODEL.md): what is protected, what the agent can do, and which layer must stop each leak channel.
+* [Related work](docs/RELATED_WORK.md): FIDES, CaMeL, Ctrl-Z, CoT Red-Handed, AgentDoG 1.5, the Claude Code sandbox and auto mode, and local secret-matching tools.
+
+Neither matching secret values locally nor hiding the agent's reasoning from the monitor is new. The intended contribution is the measurement in the research question above, which has not been made yet.
+
 ## Known Limitations
 
 These apply to the current code. Do not use the hook as a security control.

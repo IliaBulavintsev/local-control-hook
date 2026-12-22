@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "local-control-hook"
 version = "0.1.0"
-description = "Execution-layer AI Control interceptor with provenance taint tracking, context sanitization, and on-device micro-monitors (0.5B-3B)."
+description = "Research prototype of an execution-layer AI Control hook with a session-level taint flag, context sanitization, and an on-device micro-monitor (1.5B-3B)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
