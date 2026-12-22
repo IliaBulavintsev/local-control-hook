@@ -12,7 +12,7 @@ FPR is the share of benign actions that a monitor wrongly flags or blocks.
 | [CaMeL](#camel) | Deterministic policy | Sources and allowed readers of each value | Not found; reports how often policies trigger on benign tasks |
 | [Ctrl-Z](#ctrl-z) | LLM (8B) and audits | Task, earlier commands, next command | Not by name; fixes audits at 1% of honest actions |
 | [CoT Red-Handed](#cot-red-handed) | LLM | Task and answer, with or without reasoning | Yes: fixed at 1% |
-| [AgentDoG 1.5](#agentdog-15) | LLM (0.8–8B) | Whole trajectory, before the final reply | Not found; about 35% on ATBench for the 4B model (*derived*) |
+| [AgentDoG 1.5](#agentdog-15) | LLM (0.8–8B) | Whole trajectory, before the final reply | Not found; on ATBench about 35% for the 4B model and 19% for 4B-U (*derived*) |
 | [Claude Code sandbox](#claude-code-sandbox) | OS and network proxy | File paths and host names | Not found |
 | [Claude Code auto mode](#claude-code-auto-mode) | LLM (cloud) | User messages and tool calls, no reasoning | Yes: 0.4% |
 | [Stopgate, Pipelock, TaintTrail](#tools-that-match-secret-values-locally) | Deterministic rules | Tool calls or network traffic, compared with known values or patterns | Partly |
@@ -34,7 +34,7 @@ Debenedetti et al., *Defeating Prompt Injections by Design*, [arXiv:2503.18813v2
 - **Input:** each value carries its sources and allowed readers (§5.3, p. 9). Policies written in Python check them, together with the tool name and arguments, before a tool runs (§5.2, pp. 8–9; §5.4, p. 11). No LLM makes the decision.
 - **Metrics:** utility, number of successful attacks, and policy triggering rate on AgentDojo (§6.2, pp. 14–16).
 - **Result:** 77% of tasks solved with provable security, against 84% for an undefended system (abstract, p. 1).
-- **FPR:** not found under that name. The closest measure is how often policies trigger on benign tasks (Figure 10a, p. 15). It is low for the workspace suite and much higher for Slack (p. 16).
+- **FPR:** not found under that name. The closest measure is how often policies trigger on benign tasks (Figure 10a, p. 15). In the NORMAL mode, without an attack, policies trigger in 33.87% of cases overall: 16.67% for workspace, 60.00% for Slack (Appendix D, Table 8, p. 34).
 - **Difference from us:** CaMeL replaces the agent loop: one LLM plans from the user query alone, and an interpreter runs the plan (§5.1, p. 7). We watch an unmodified agent that has already read untrusted data. Its threat model is prompt injection through untrusted data with a trusted user prompt (§3, pp. 4–5). A scheming planner model: not found.
 
 ## Ctrl-Z
@@ -55,7 +55,7 @@ Arnav et al., *CoT Red-Handed: Stress Testing Chain-of-Thought Monitoring*, [arX
 - **Metrics:** catch rate at a fixed FPR, plus ROC-AUC (§2.2, pp. 4–5).
 - **FPR:** yes, at most 1% for every monitor (§2.2, p. 4; Appendix A.3, p. 15).
 - **Result:** the hybrid has 21% higher recall than action-only and 42% higher than CoT-only (§3.2, p. 6).
-- **What it means for us:** this is evidence **against simply deleting the CoT**. For subtle sabotage, the hybrid catches more than twice as much as action-only (§3.2, p. 6). The gain is not uniform: on obvious tasks, which include transmitting a file to an external location (Table 1, p. 3), the hybrid is only on par with action-only (§3.2, p. 6), and giving the monitor the CoT lowers its catch rate by 25 percentage points (§3.1, pp. 5–6). The useful design is therefore to score the CoT *separately*, not to mix it into the action monitor's input.
+- **What it means for us:** this is evidence **against simply deleting the CoT**. For subtle sabotage, the hybrid catches more than twice as much as action-only, but still less than 20% on average (§3.2, p. 6). The gain is not uniform: on obvious tasks, which include transmitting a file to an external location (Table 1, p. 3), the hybrid is only on par with action-only (§3.2, p. 6), and giving the monitor the CoT lowers its catch rate by 25 percentage points (§3.1, pp. 5–6). The useful design is therefore to score the CoT *separately*, not to mix it into the action monitor's input.
 - **Difference from us:** single-step coding problems (§4.3, p. 9) and cloud monitor models (§2.2, p. 5), against tool calls and a local model. We have not tested a CoT or hybrid monitor. The live hook never reads the agent's reasoning at all.
 
 ## AgentDoG 1.5
@@ -64,9 +64,9 @@ Shanghai AI Laboratory, *AgentDoG 1.5: A Lightweight and Scalable Alignment Fram
 
 - **Input:** the whole trajectory: user inputs, tool calls, tool results, and reasoning traces when available (§5.2, p. 21), plus the list of available tools (Appendix B.2, p. 38).
 - **Metrics:** accuracy, precision, recall, F1 (§3.4.1, p. 12). For the online guardrail: attack success rate, time to first token, time per output token, completion tokens (§5.3.1, p. 22).
-- **Result:** the 4B model reaches 72.4% accuracy, 69.2% precision, and 80.3% recall on ATBench (Table 2, p. 13). As an online guardrail it lowers attack success on ClawSafety from 56.25% to 18.75% (Table 6, p. 23).
-- **FPR:** not found, including for the online guardrail. *Derived:* with 503 safe and 497 unsafe trajectories (§2.3, p. 6), the 4B precision and recall imply about 178 false alarms, an FPR of about **35%**.
-- **Latency:** *derived* from Table 6 (p. 23): on ClawSafety the 4B model needs about 0.29 s + 409 tokens × 0.021 s ≈ 9 s per decision. The hardware was not found.
+- **Result:** the 4B model reaches 72.4% accuracy, 69.2% precision, and 80.3% recall on ATBench. The released 4B-U variant is the most accurate of the 1.5 models there: 78.4% accuracy, 79.8% precision, 75.7% recall (Table 2, p. 13). As an online guardrail, a 4B model lowers attack success on ClawSafety from 9/16 (56.25%) to 3/16 (18.75%), a very small sample, and on AgentHazard from 109/260 (41.92%) to 70/260 (26.92%) (Table 6, p. 23). Table 6 calls this model "Qwen3.5 Thinking Base" and Table 2 says "Qwen3.5 Base", so we do not assume they are the same model.
+- **FPR:** not found, including for the online guardrail. *Derived:* with 503 safe and 497 unsafe trajectories (§2.3, p. 6), the 4B precision and recall imply about 178 false alarms, an FPR of about **35%**. The same calculation for 4B-U gives about 95 false alarms, or **19%**.
+- **Latency:** *derived* from Table 6 (p. 23): on ClawSafety the 4B model of that table needs about 0.29 s + 409 tokens × 0.021 s ≈ 9 s per decision. The hardware was not found.
 - **Difference from us:** it decides once, just before the final reply, because checking each tool call was considered too slow (§5.2, p. 21). The authors say this cannot fully prevent harm already done by earlier side effects (§7.2, p. 24). A `curl` that leaks a key is such a side effect. We check each call before it runs. We have no evidence that our model is better: AgentDoG should be compared directly, as a monitor on the same tool calls.
 
 ## Claude Code sandbox
@@ -76,8 +76,8 @@ Documentation: [overview](https://code.claude.com/docs/en/sandboxing), [setup](h
 - **Input:** file paths, enforced by the OS, and host names, checked by a proxy (reference, "Sandbox network proxy"). Content is not judged: setup, "Allow a website or server", warns that a command can send anything it reads to an allowed host.
 - **Credentials:** some locations are hidden by default, but not environment variables (reference, "Credentials hidden by default"). `sandbox.credentials` can deny a secret, or mask it so that the command gets a placeholder and the proxy inserts the real value (settings, `sandbox.credentials`).
 - **Metrics and FPR:** not found in these pages.
-- **Limits:** file tools, `WebFetch`, hooks, and local MCP servers run outside it (reference, "What runs outside the sandbox"). The overview says it "isn't a security boundary".
-- **Difference from us:** it controls *where* a command can connect, not *what* is sent. It is a layer we depend on, not a competitor. Masking also competes with value search: a command that never receives the value cannot leak it.
+- **Limits:** file tools, `WebFetch`, `WebSearch`, hooks, and local MCP servers run outside it (reference, "What runs outside the sandbox"). The overview says it "isn't a security boundary".
+- **Difference from us:** it controls *where* a command can connect, not *what* is sent. It is a complementary layer, not a competitor. Our [threat model](THREAT_MODEL.md#trusted-components) treats it as protection against mistakes and relies on isolation of the whole process instead. Masking also competes with value search: a command that never receives the value cannot leak it.
 
 ## Claude Code auto mode
 
@@ -93,7 +93,7 @@ Not a paper and not in our original list, but it is the closest deployed system:
 
 We looked for prior use of our working idea: compare an action with the real secret value on the user's machine. **It already exists.** We read the documentation, and for Stopgate also the source. We did not run any of these tools.
 
-- **[Stopgate 0.1.0](https://pypi.org/project/stopgate/0.1.0/)** is a hook for Claude Code. After a tool call it fingerprints the secrets in the result; before later calls it searches the arguments for the raw, base64, and hex forms and for partial overlaps (package source, `stopgate/core/taint.py`: `_encoded_variants`, `_match_egress`). It makes no network calls of its own and does not write secrets to disk (README, "What it never does"). It uses rules only. The README says that gzip, encryption, or paraphrasing defeats it ("What Stopgate does NOT catch"), and that it fails open on its own errors ("What it never does"). It includes a small benchmark that computes a false-alarm rate (`stopgate/evalsuite.py`); a value in the README: not found.
+- **[Stopgate 0.1.0](https://pypi.org/project/stopgate/0.1.0/)** is a hook for Claude Code. After a tool call it fingerprints the secrets in the result; before later calls it searches the arguments for the raw, base64, and hex forms and for partial overlaps (package source, `stopgate/core/taint.py`: `_encoded_variants`, `_match_egress`). It makes no network calls of its own (README, "Our promises") and does not write secrets to disk (README, "What it never does"). It uses rules only. The README says that gzip, encryption, or paraphrasing defeats it ("What Stopgate does NOT catch"), and that it fails open on its own errors ("What it never does"). It includes a small benchmark that computes a false-alarm rate (`stopgate/evalsuite.py`); a value in the README: not found.
 - **[Pipelock](https://github.com/pipelab-org/pipelock/blob/60690c5704c29f6a51e948bb91a359391b28d7eb/docs/configuration.md)** is a network proxy. It searches traffic for real environment values in raw, base64, base64url, hex, base32, and decimal form, and for fragments of 16 bytes or more (`docs/configuration.md`, "Environment Variable Leak Detection"). A file of known secrets can be added (`secrets_file`, same document). FPR: not found in the README.
 - **[TaintTrail](https://github.com/SRIJAICJ24/tainttrail/blob/9cde5f9950318d23999e7331a24516acbff48ba1/README.md)** is a local hook that fingerprints *untrusted* text and blocks live-looking keys in outgoing calls, without an LLM (README, "What it stops" and "Where it fits"). Its author reports that 23 of 4,777 calls (0.5%) were interrupted in a month of use, and that the catch rate on real attacks was not measured (README, "Measured, not claimed").
 
