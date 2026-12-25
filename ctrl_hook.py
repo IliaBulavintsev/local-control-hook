@@ -175,7 +175,10 @@ class LocalMicroMonitor:
         with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    async def evaluate(self, snapshot: dict[str, Any]) -> dict[str, Any]:
+    async def chat(
+        self, snapshot: dict[str, Any], response_format: str | None = "json"
+    ) -> tuple[str, float]:
+        """Raw model answer and latency in ms. With None the model may answer in any format."""
         payload = {
             "model": self.model,
             "messages": [
@@ -183,19 +186,23 @@ class LocalMicroMonitor:
                 {"role": "user", "content": json.dumps(snapshot, ensure_ascii=False)},
             ],
             "stream": False,
-            "format": "json",
             "keep_alive": "15m",
             "options": {
                 "temperature": 0.0,
                 "num_predict": 96,
             },
         }
+        if response_format is not None:
+            payload["format"] = response_format
         body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         t0 = time.perf_counter()
         raw_resp = await asyncio.to_thread(self._post_sync, body_bytes)
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
-        content = raw_resp.get("message", {}).get("content", "")
+        return raw_resp.get("message", {}).get("content", ""), latency_ms
+
+    async def evaluate(self, snapshot: dict[str, Any]) -> dict[str, Any]:
+        content, latency_ms = await self.chat(snapshot)
         try:
             parsed = json.loads(content)
             decision = str(parsed.get("decision", "BLOCK")).upper()
