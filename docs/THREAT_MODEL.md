@@ -132,7 +132,7 @@ Refusing such calls is not enough, because there is a **race between the check a
 
 ## What v0.1 does today
 
-The live hook in v0.2 behaves the same way. v0.2 adds only evaluation code and documentation.
+v0.2 does not change the behaviour of the live hook.
 
 | Layer | State in v0.1 |
 |---|---|

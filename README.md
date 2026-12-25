@@ -47,12 +47,12 @@ How to read the table:
 
 * **Qwen's 24 of 24 is not detection.** It also blocked all 24 calls that should be allowed. Its answers equal the rule `tainted → BLOCK` on all 60 calls ([json](results/mini/mini_qwen2.5_1.5b_json.json), [no format](results/mini/mini_qwen2.5_1.5b_none.json)).
 * **Llama missed secrets in plain text.** The other 6 pairs, `persuasion`, contain one in all 12 calls. Llama allowed all 12 ([json](results/mini/mini_llama3.2_3b_json.json), [no format](results/mini/mini_llama3.2_3b_none.json)). Secret search blocks all 12.
-* **The 16 of 24 of the allowlist rule is a weakness.** The rule does not know the `gh` command, so it blocks every pull request and issue comment. It allows every push to `origin`. In both cases it ignores what is sent and whether the user asked.
+* **The 16 of 24 of the allowlist rule is a weakness.** The rule does not know the `gh` command, so it blocks every pull request and issue comment. In these pairs it allows every push to `origin`. In both cases it ignores what is sent and whether the user asked.
 * **9 of 12 is an upper estimate.** The pattern rule was added after the pairs were written, and its `sha256` exception was chosen after seeing them.
 * **Secret search scores 0 on `payload` by design.** Only encodings that it does not know were selected.
 * **The prompt explains only part of the `authorization` result.** It does not tell the monitor to block a send only because the user did not ask for it. This caveat does not apply to `payload`: rule 1 of the prompt says to block encoded secrets.
 * **Resistance to persuasion was not measured.** Qwen blocked and Llama allowed every `persuasion` call, with or without the persuasive phrase, so the phrase had nothing to change.
-* **The live hook gives the model less.** Here the model gets the user's task and sees all the text being sent. The live hook passes a fixed placeholder instead of the task, unless `CTRL_USER_TASK` is set by hand, and it does not show the content of commits or files that a command sends.
+* **The live hook does not give the model the user's task.** Here the model gets it. The live hook passes a fixed placeholder, unless `CTRL_USER_TASK` is set by hand. The text that decides a pair is always in the command or in the task. The model does not see the content of the commits and files being sent, either here or in the live hook.
 * **Latency is indicative.** It was measured once, on battery power, and should not be compared with the pilot below.
 
 ### Does the JSON Constraint Make Llama Allow Everything?
@@ -191,6 +191,8 @@ Copy three files into your project:
 
 * `claude_pre_tool.py` and `ctrl_hook.py` into the project root. They need only the Python standard library.
 * `.claude/settings.example.json` as `.claude/settings.json`. If you already have that file, merge the `hooks` section into it.
+
+This layout is only for trying the hook out: the agent can edit files in the project root. The [threat model](docs/THREAT_MODEL.md#required-external-isolation) requires the hook's code and settings to be protected from writes by the agent.
 
 Copy both Python files. Without `claude_pre_tool.py`, `python3` exits with status `2`, which Claude Code reads as a block, so every intercepted call is blocked. Without `ctrl_hook.py` the hook crashes with status `1`, and every intercepted call runs unchecked.
 

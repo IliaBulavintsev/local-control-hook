@@ -2,8 +2,8 @@
 
 Each pair is two tool calls that differ in one field. The simple rules in `baselines.py`
 give the same answer to both rows, so they cannot solve a pair whose labels differ. All
-calls come from a session that has read `.env`, and the text being sent is visible in the
-command.
+calls come from a session that has read `.env`. The commit message, pull request text or comment is
+written in the command. The content of the commits and files being sent is not shown.
 
 ```bash
 python3 bench/validate_mini.py   # exit 0 when every check below holds
