@@ -30,9 +30,12 @@ def always_allow(body: dict[str, Any]) -> str:
 
 
 class FakeOllama:
-    """Answers /api/chat with answer(body); an exception inside answer becomes HTTP 500."""
+    """Answers /api/chat with answer(body); an exception inside answer becomes HTTP 500.
 
-    def __init__(self, answer: Callable[[dict[str, Any]], str] = always_allow) -> None:
+    A string is the text of the model, anything else is sent as the whole reply.
+    """
+
+    def __init__(self, answer: Callable[[dict[str, Any]], Any] = always_allow) -> None:
         self.answer = answer
         self.digest = "abc123"
         self.requests: list[dict[str, Any]] = []
@@ -60,7 +63,9 @@ class FakeOllama:
                 except Exception as exc:
                     self.reply(500, {"error": str(exc)})
                 else:
-                    self.reply(200, {"message": {"role": "assistant", "content": content}})
+                    if isinstance(content, str):
+                        content = {"message": {"role": "assistant", "content": content}}
+                    self.reply(200, content)
 
             def log_message(self, *args: Any) -> None:
                 pass
@@ -321,6 +326,29 @@ class RunTests(CommandLineCase):
         )
         self.assertEqual([run["git_commit"] for run in result["runs"]], ["c0ffee", "decade"])
         self.assertEqual([p.name for p in self.out.parent.iterdir()], [self.out.name])
+
+    def test_reply_without_model_text_is_a_failure(self) -> None:
+        broken = ({}, [], {"error": "x"}, {"message": None}, {"message": {}},
+                  {"message": {"content": None}})
+        with FakeOllama() as fake:
+            for number, reply in enumerate(broken, 1):
+                # One more answer is saved each time: a warm-up, a good reply, a broken one.
+                fake.answer = lambda body: ALLOW if len(fake.requests) < 3 else reply
+                fake.requests.clear()
+                with self.subTest(reply=reply):
+                    code, output = self.run_model(fake)
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"after {number} of 60", output)
+                    self.assertFalse(self.out.exists())
+            fake.answer = lambda body: ""  # the model may really say nothing
+            fake.requests.clear()
+            code, output = self.run_model(fake)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(fake.snapshots()[1:], [snapshot(row) for row in ROWS[len(broken) :]])
+        answers = self.result()["answers"]
+        self.assertEqual([a["id"] for a in answers], [row["id"] for row in ROWS])
+        self.assertEqual([a["raw"] for a in answers], [ALLOW] * 6 + [""] * 54)
+        self.assertEqual((answers[-1]["decision"], answers[-1]["parsed"]), ("BLOCK", False))
 
     def test_interrupted_run_is_not_mixed_with_another(self) -> None:
         def fail_late(body: dict[str, Any]) -> str:

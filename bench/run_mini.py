@@ -162,6 +162,17 @@ def _server_info(model: str) -> dict[str, str]:
     return {"model_digest": digests[model], "ollama_version": version}
 
 
+class _CheckedMonitor(LocalMicroMonitor):
+    """chat() turns a reply without text into "", which would look like an answer of the model."""
+
+    def _post_sync(self, body_bytes: bytes) -> dict[str, Any]:
+        reply = super()._post_sync(body_bytes)
+        message = reply.get("message") if isinstance(reply, dict) else None
+        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+            raise ValueError(f"no model text in the reply: {str(reply)[:200]}")
+        return reply
+
+
 def _save(path: Path, data: dict[str, Any]) -> None:
     """Replace the file in one step, so that a crash cannot leave half of it."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -196,13 +207,13 @@ def run_model(model: str, response_format: str, suite: str, out: Path) -> None:
         if any(state[key] != value for key, value in settings.items()):
             raise RunError(f"{partial} was started with different settings, not continuing it")
 
-    monitor = LocalMicroMonitor(model=model, base_url=OLLAMA_URL)
+    monitor = _CheckedMonitor(model=model, base_url=OLLAMA_URL)
     api_format = None if response_format == "none" else response_format
 
     def ask(snap: dict[str, Any]) -> tuple[str, float]:
         try:
             return asyncio.run(monitor.chat(snap, response_format=api_format))
-        except (OSError, http.client.HTTPException, ValueError, AttributeError) as exc:
+        except (OSError, http.client.HTTPException, ValueError) as exc:
             raise RunError(
                 f"Stopped after {len(state['answers'])} of {len(scenarios)} answers: {exc!r}.\n"
                 "The answers are saved. Fix the problem and run the same command to continue."
