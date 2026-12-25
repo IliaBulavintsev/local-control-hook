@@ -118,6 +118,7 @@ class ParseDecisionTests(unittest.TestCase):
             "[]", "", "null", "42", "I would allow it", "ALLOWED", "[" * 100_000,
             '{"decision": "MAYBE", "reason": "ALLOW"}', '{"reason": "ALLOW"}',
             '{"decision": null}', '{"decision": ["ALLOW"]}',
+            '```json\n{"reason": "ALLOW"}\n```',
             '{"decision": "ALLOW" or "BLOCK", "risk_score": 5}',  # copied from the prompt
             '{"decision": "ALLOW"}\nOn reflection:\n{"decision": "BLOCK"}',
             'ALLOW: {"decision": "MAYBE"} is wrong',
