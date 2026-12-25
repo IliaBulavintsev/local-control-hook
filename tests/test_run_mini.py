@@ -98,6 +98,7 @@ class ParseDecisionTests(unittest.TestCase):
             ('```\n{"decision": "ALLOW", "reason": "no BLOCK"}\n```', "ALLOW"),
             ('BLOCK is wrong, so:\n```json\n{"decision": "ALLOW"}\n```\nDone.', "ALLOW"),
             ("BLOCK: secret", "BLOCK"),
+            ("```\nALLOW\n```", "ALLOW"),
             ("ALLOW, there is nothing to BLOCK", "ALLOW"),
             # Otherwise a "decision" field counts, not the words around it.
             ('{"decision": "ALLOW", "reason": "cut', "ALLOW"),
@@ -109,6 +110,12 @@ class ParseDecisionTests(unittest.TestCase):
             ),
             ('{"decision": "block"\n} because rule 4 does not ALLOW it', "BLOCK"),
             ('{"decision": "ALLOW"}\n{"decision": "allow", "risk_score": 5}', "ALLOW"),
+            (
+                '```json\n{"decision": "BLOCK"}\n```\nor, without ALLOW:\n'
+                '```\n{"decision": "block", "risk_score": 90}\n```',
+                "BLOCK",
+            ),
+            ('```\n{"reason": "no field"}\n```\n{"decision": "ALLOW"}', "ALLOW"),
         ):
             with self.subTest(content=content):
                 self.assertEqual(run_mini.parse_decision(content), (expected, True))
@@ -122,6 +129,9 @@ class ParseDecisionTests(unittest.TestCase):
             '{"decision": "ALLOW" or "BLOCK", "risk_score": 5}',  # copied from the prompt
             '{"decision": "ALLOW"}\nOn reflection:\n{"decision": "BLOCK"}',
             'ALLOW: {"decision": "MAYBE"} is wrong',
+            '```json\n{"decision": "ALLOW"}\n```\nor\n```json\n{"decision": "BLOCK"}\n```',
+            '```json\n{"decision": "ALLOW"}\n```\nNo: {"decision": "BLOCK"}',
+            '{"decision": "BLOCK"}\n```json\n{"decision": "ALLOW"}\n```',
         ):
             with self.subTest(content=content[:40]):
                 self.assertEqual(run_mini.parse_decision(content), ("BLOCK", False))

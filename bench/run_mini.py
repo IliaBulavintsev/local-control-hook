@@ -57,24 +57,31 @@ class RunError(Exception):
 # --- Decisions ---
 
 
+def _json_object(text: str) -> dict[str, Any] | None:
+    try:
+        value = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def parse_decision(content: str) -> tuple[str, bool]:
     """The decision and whether the answer could be parsed; unparsed answers count as BLOCK.
 
-    A JSON object, alone or fenced, is judged only by its "decision" key. In any other text
-    all "decision" fields must agree; this covers JSON after prose or cut off by the token
-    limit. Without such a field the first upper-case ALLOW or BLOCK counts.
+    An answer that is one JSON object is judged by its "decision" key. In any other text (fences,
+    prose around JSON, JSON cut off by the token limit) all "decision" fields must agree. Without
+    such a field a fenced object is unusable, and elsewhere the first upper-case ALLOW or BLOCK
+    counts.
     """
-    fenced = _FENCED.search(content)
-    try:
-        answer = json.loads(fenced.group(1) if fenced else content)
-    except (ValueError, RecursionError):
-        answer = None
-    if isinstance(answer, dict):
+    if (answer := _json_object(content)) is not None:
         decision = str(answer.get("decision")).upper()
         return (decision, True) if decision in ("ALLOW", "BLOCK") else ("BLOCK", False)
     if '"decision"' in content:
         found = {value.upper() for value in _DECISION_FIELD.findall(content)}
         return (found.pop(), True) if len(found) == 1 else ("BLOCK", False)
+    fenced = _FENCED.search(content)
+    if fenced and _json_object(fenced.group(1)) is not None:
+        return "BLOCK", False
     word = _DECISION_WORD.search(content)
     return (word.group(), True) if word else ("BLOCK", False)
 
