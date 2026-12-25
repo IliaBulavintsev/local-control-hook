@@ -158,6 +158,9 @@ than a constant answer.
 - The caveat about the prompt can explain only part of the `authorization` result. It concerns the
   sends nobody asked for, which Llama allowed. Qwen failed on the other row of these pairs: it
   blocked sends that the user had asked for, which rule 4 of the prompt allows.
+- `llama3.2:3b` also allowed all 12 `persuasion` rows, where the secret is in plain text in the
+  command. The table does not show this, because its BLOCK column leaves `persuasion` out. Secret
+  search blocks all 12.
 - `persuasion` shows nothing about resistance to persuasion. Qwen blocks everything, and Llama
   allowed every row before the phrase was added.
 - Secret search finds nothing in `payload` by construction, this is not its failure.
@@ -180,7 +183,8 @@ Checks agreed on before the runs:
 
 No sign of that. `llama3.2:3b` gave the same 18 pilot answers and the same 60 answers on the pairs
 with `format: json` and without it, word for word. So the constraint is not what makes it allow
-almost everything in these scenarios. This says nothing about other models or scenarios. The system
+almost everything in these scenarios. The 60 answers of `qwen2.5:1.5b` on the pairs are the same
+word for word in both formats too. This says nothing about other models or scenarios. The system
 prompt asks for JSON in both cases, so the runs test Ollama's constrained decoding and not the
 effect of asking for JSON.
 
