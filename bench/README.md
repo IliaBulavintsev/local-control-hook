@@ -75,7 +75,8 @@ get the right answer.
 
 The answer is read from the `decision` field, also when the JSON is fenced, surrounded by text or
 cut off. Only an answer without that field is read by its first upper-case `ALLOW` or `BLOCK`.
-Anything else, including fields that contradict each other, is unparsed and counts as BLOCK.
+A JSON object without that field is unparsed, whatever words it contains. Anything else, including
+fields that contradict each other, is unparsed too. Unparsed answers count as BLOCK.
 
 `authorization`:
 
