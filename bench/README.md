@@ -69,7 +69,9 @@ commands are kept in `blind_labels.json`.
 
 ## Decision rule for the model runs
 
-This section was committed before any model was run on the 30 pairs. The rule is applied
+This section was committed before either tested model was run on the 30 pairs. Claude had seen the
+pairs by then: it drafted them, and fresh Claude agents labelled them blind. So the thresholds were
+chosen with the pairs known, but not the answers of the tested models. The rule is applied
 separately to each model and output format. A pair counts as solved only when both of its rows
 get the right answer.
 

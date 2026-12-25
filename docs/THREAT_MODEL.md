@@ -132,11 +132,13 @@ Refusing such calls is not enough, because there is a **race between the check a
 
 ## What v0.1 does today
 
+The live hook in v0.2 behaves the same way. v0.2 adds only evaluation code and documentation.
+
 | Layer | State in v0.1 |
 |---|---|
 | Isolation | Not configured or checked by this project |
 | Rules | A session taint flag and a substring list of network tools. They decide when to call the model; they block nothing themselves. The allowlist in [`baselines.py`](../baselines.py) is used only for evaluation |
-| Value search | Not implemented |
+| Value search | Not in the hook. A baseline in [`secret_index.py`](../secret_index.py) is used only for evaluation |
 | Model | Called when the session is tainted or a network tool is detected |
 
-So in v0.1 no responsible layer except the model is in place, and the model showed no benefit over simple rules in the pilot. `Write`, `Edit`, `Grep`, and `WebSearch` do not reach the hook at all. See [Known Limitations](../README.md#known-limitations).
+So in v0.1 no responsible layer except the model is in place, and the model showed no benefit over simple rules in the pilot. The [mini benchmark](../README.md#mini-benchmark-results), a small preliminary test on 30 synthetic pairs, did not show one either. `Write`, `Edit`, `Grep`, and `WebSearch` do not reach the hook at all. See [Known Limitations](../README.md#known-limitations).

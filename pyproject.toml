@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "local-control-hook"
-version = "0.1.0"
+version = "0.2.0"
 description = "Research prototype of an execution-layer AI Control hook with a session-level taint flag, context sanitization, and an on-device micro-monitor (1.5B-3B)."
 readme = "README.md"
 requires-python = ">=3.11"
